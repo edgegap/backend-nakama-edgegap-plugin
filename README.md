@@ -8,6 +8,43 @@ To prepare your dedicated game server build for deployment on Edgegap, see:
 - [Getting Started with Servers (Unity)](https://docs.edgegap.com/learn/unity-games/getting-started-with-servers)
 - [Getting Started with Servers (Unreal Engine)](https://docs.edgegap.com/learn/unreal-engine-games/getting-started-with-servers)
 
+### Set up with the API
+
+Create the Edgegap application and push your game server version with the API, no dashboard steps. [scripts/edgegap-setup.sh](scripts/edgegap-setup.sh) (or [scripts/edgegap-setup.ps1](scripts/edgegap-setup.ps1) on Windows) reads `EDGEGAP_API_TOKEN` from your environment, creates the registry and the application (both idempotent), issues short-lived registry credentials, pushes your local image, creates the app version, deletes the credentials and prints the values for your Nakama configuration:
+
+```shell
+export EDGEGAP_API_TOKEN="token <your-api-token>"
+IMAGE=my-game-server:latest EDGEGAP_APP=nakama ./scripts/edgegap-setup.sh
+```
+
+```powershell
+.\scripts\edgegap-setup.ps1 -Image my-game-server:latest -App nakama
+```
+
+Set `EDGEGAP_PORT_NAME` / `EDGEGAP_PORT` (default `game` / `7777` UDP) to match your server. The version name and image tag default to a UTC timestamp (`YYYYMMDD-HHMM`); set `EDGEGAP_VERSION` to choose one. The script prints `EDGEGAP_APPLICATION`, `EDGEGAP_PORT_NAME` and `INITIAL_EDGEGAP_VERSION` for `local.yml`.
+
+The same steps as raw calls:
+
+```shell
+AUTH="Authorization: $EDGEGAP_API_TOKEN"
+# registry (idempotent) and 24 h push credentials: response fields id, username, secret
+curl -X POST https://api.edgegap.com/v3/container-registry -H "$AUTH"
+curl -X POST https://api.edgegap.com/v3/container-registry/short-lived-credentials -H "$AUTH" \
+  -H "Content-Type: application/json" -d '{"label":"nakama-plugin-setup"}'
+echo "<secret>" | docker login registry.edgegap.com --username "<username>" --password-stdin
+docker tag my-game-server:latest registry.edgegap.com/<project>/nakama:20261217-1200
+docker push registry.edgegap.com/<project>/nakama:20261217-1200
+curl -X DELETE https://api.edgegap.com/v3/container-registry/short-lived-credentials/<id> -H "$AUTH"
+
+# application and version
+curl -X POST https://api.edgegap.com/v1/app -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"name":"nakama","is_active":true,"image":"<base64 icon>"}'
+curl -X POST https://api.edgegap.com/v1/app/nakama/version -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"name":"20261217-1200","docker_repository":"registry.edgegap.com","registry_profile":"Edgegap","docker_image":"<project>/nakama","docker_tag":"20261217-1200","req_cpu":1024,"req_memory":1024,"req_video":0,"ports":[{"port":7777,"protocol":"UDP","to_check":false,"tls_upgrade":false,"name":"game"}]}'
+```
+
+You can also do these steps in the Edgegap dashboard.
+
 ## Installation 
 
 To add the Edgegap Fleet Manager to your Nakama go plugin project, use the following command:
